@@ -59,7 +59,10 @@ class ExampleUnitTest {
 
         assertTrue(repo.questions.value.isNotEmpty())
         assertTrue(repo.flashcards.value.isNotEmpty())
-        assertTrue(repo.documents.value.isNotEmpty())
+        assertTrue(repo.documents.value.isEmpty()) // A fresh account has no imported files.
+        assertEquals(0, repo.questionsAnswered.value)
+        assertEquals(0, repo.streakDays.value)
+        assertEquals(0, repo.courses.value.sumOf { it.completedLessons })
     }
 
     @Test
