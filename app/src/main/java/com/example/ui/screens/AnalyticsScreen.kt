@@ -83,7 +83,7 @@ fun AnalyticsScreen(
                             color = EmeraldGreen.copy(alpha = 0.15f)
                         ) {
                             Text(
-                                text = "EXAMINATION READINESS",
+                                text = "AVERAGE PRACTICE SCORE",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EmeraldGreen,
@@ -97,7 +97,7 @@ fun AnalyticsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Based on $questionsAnswered practice questions & past paper simulations",
+                            text = "Based on $questionsAnswered answered exam questions; not a prediction of exam performance.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -171,13 +171,19 @@ fun AnalyticsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    TopicProgressBar(topic = "CSPC 132: Vectors & Resolution", accuracy = 88, color = ElectricBlue)
-                    TopicProgressBar(topic = "CSPC 132: Uniform Acceleration", accuracy = 82, color = ElectricBlue)
-                    TopicProgressBar(topic = "CSPC 132: Velocity-Time Curves", accuracy = 75, color = ElectricBlue)
-                    TopicProgressBar(topic = "CSPC 132: Newton's Laws & Dynamics", accuracy = 70, color = ElectricBlue)
-                    TopicProgressBar(topic = "CSSD 101: PAC & IPO Charts", accuracy = 90, color = EmeraldGreen)
-                    TopicProgressBar(topic = "CSSD 101: C++ Loops & Conditionals", accuracy = 84, color = EmeraldGreen)
-                    TopicProgressBar(topic = "CSSD 101: Functions & Passing Values", accuracy = 78, color = EmeraldGreen)
+                    val latest = examResults.sortedBy { it.completedAt }
+                        .flatMap { result -> result.topicAccuracy.map { (topic, score) -> (result.courseCode + ": " + topic) to score } }
+                        .toMap().entries.sortedBy { it.value }
+                    if (latest.isEmpty()) {
+                        Text("No graded topic data yet. Start a practice exam to build your revision plan.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        latest.forEach { (topic, score) ->
+                            TopicProgressBar(topic = topic, accuracy = score.toInt().coerceIn(0, 100), color = if (score < 65) AmberAccent else EmeraldGreen)
+                        }
+                        latest.filter { it.value < 65 }.take(3).forEach { (topic, _) ->
+                            Text("Revision priority: $topic", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
@@ -201,10 +207,16 @@ fun AnalyticsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    CognitiveLevelRow(levelName = "Level 1 — Fundamental Knowledge", accuracy = 94, color = EmeraldGreen)
-                    CognitiveLevelRow(levelName = "Level 2 — Conceptual Understanding", accuracy = 86, color = ElectricBlue)
-                    CognitiveLevelRow(levelName = "Level 3 — Applied Problem Solving", accuracy = 76, color = AmberAccent)
-                    CognitiveLevelRow(levelName = "Level 4 — Advanced Harvard Reasoning", accuracy = 68, color = CrimsonRed)
+                    val actualDifficulty = examResults.flatMap { it.difficultyAccuracy.entries }.groupBy { it.key }
+                    if (actualDifficulty.isEmpty()) {
+                        Text("Complete a graded exam to see your difficulty breakdown.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        DifficultyLevel.values().forEach { level ->
+                            actualDifficulty[level]?.let { scores ->
+                                CognitiveLevelRow(levelName = level.label, accuracy = scores.map { it.value }.average().toInt().coerceIn(0, 100), color = ElectricBlue)
+                            }
+                        }
+                    }
                 }
             }
         }
