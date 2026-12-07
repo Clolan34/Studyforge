@@ -134,6 +134,9 @@ fun ExamSimulatorScreen(
                 (c.toDouble() / count) * 100.0
             }
 
+            val difficultyAccuracy = examQuestions.groupBy { it.difficulty }.mapValues { (_, qs) ->
+                100.0 * qs.count { com.example.data.ExamAssessment.isCorrect(it, userResponses[it.id]) } / qs.size
+            }
             val weakTopics = topicAccuracy.filter { it.value < 65.0 }.keys.toList()
             val revisionPlan = weakTopics.map { "Revise fundamental formulas and complete 10 problems on $it" }
 
@@ -150,6 +153,7 @@ fun ExamSimulatorScreen(
                 percentage = percentage,
                 timeTakenSeconds = timeTaken,
                 topicAccuracy = topicAccuracy,
+                difficultyAccuracy = difficultyAccuracy,
                 weakTopics = weakTopics,
                 revisionPlan = if (revisionPlan.isNotEmpty()) revisionPlan else listOf("Great performance! Maintain mastery with regular spaced repetition.")
             )
