@@ -56,5 +56,6 @@ data class StudyDocument(
     val status: DocumentStatus,
     val extractedTopicsCount: Int,
     val summary: String,
-    val keyFormulasExtracted: Int
+    val keyFormulasExtracted: Int,
+    val sourceUri: String? = null
 )
