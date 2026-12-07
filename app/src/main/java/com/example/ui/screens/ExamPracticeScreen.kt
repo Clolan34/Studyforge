@@ -34,6 +34,8 @@ fun ExamPracticeScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     var selectedCourseCode by remember { mutableStateOf("CSPC 132") }
+    var selectedTopic by remember { mutableStateOf("") }
+    val availableQuestions by repository.questions.collectAsState()
     var selectedDifficulty by remember { mutableStateOf<DifficultyLevel?>(null) }
     var questionCount by remember { mutableIntStateOf(10) }
     var timeLimitMinutes by remember { mutableIntStateOf(30) }
@@ -180,6 +182,17 @@ fun ExamPracticeScreen(
                         )
                     }
 
+                    OutlinedTextField(
+                        value = selectedTopic, onValueChange = { selectedTopic = it },
+                        label = { Text("Target topic (optional)") },
+                        placeholder = { Text("e.g. vectors or loops") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val matching = com.example.data.ExamAssessment.selectQuestions(availableQuestions,
+                        ExamConfiguration(ExamMode.TIMED_MOCK, selectedCourseCode, selectedTopic.ifBlank { null }, selectedDifficulty)).size
+                    Text("$matching matching questions available. Exams will use only this pool.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
                     // Difficulty Level Selection
                     Text(text = "Cognitive Skill & Difficulty:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -283,6 +296,7 @@ fun ExamPracticeScreen(
                                 ExamConfiguration(
                                     mode = ExamMode.TIMED_MOCK,
                                     courseCode = selectedCourseCode,
+                                    topic = selectedTopic.ifBlank { null },
                                     difficulty = selectedDifficulty,
                                     questionCount = questionCount,
                                     timeLimitMinutes = timeLimitMinutes,
