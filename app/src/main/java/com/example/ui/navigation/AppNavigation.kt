@@ -56,6 +56,7 @@ enum class NavigationRoute(
     SCIENTIFIC_CALCULATOR("calculator", "Scientific Calculator", NavCategory.STUDY_TOOLS, Icons.Default.Calculate),
     PHYSICS_LAB("physics_lab", "Physics Lab", NavCategory.STUDY_TOOLS, Icons.Default.Science),
     PROGRAMMING_LAB("programming_lab", "C++ Programming Lab", NavCategory.STUDY_TOOLS, Icons.Default.Code),
+    FOCUS("focus", "Focus Studio", NavCategory.STUDY_TOOLS, Icons.Default.Timer),
     ANALYTICS("analytics", "Mastery Analytics", NavCategory.STUDY_TOOLS, Icons.Default.Analytics)
 }
 
@@ -472,6 +473,7 @@ fun AppNavigation(
                         )
                     }
 
+                    NavigationRoute.FOCUS -> { FocusStudioScreen(repository) }
                     NavigationRoute.ANALYTICS -> {
                         AnalyticsScreen(
                             repository = repository,
