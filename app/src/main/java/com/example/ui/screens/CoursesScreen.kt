@@ -40,7 +40,8 @@ fun CoursesScreen(
     var showAddCourseDialog by remember { mutableStateOf(false) }
 
     val currentCourse = courses.find { it.id == selectedCourseId } ?: courses.firstOrNull()
-    val modules = remember(selectedCourseId) {
+    val completedLessons by repository.completedLessons.collectAsState()
+    val modules = remember(selectedCourseId, completedLessons) {
         repository.getModulesForCourse(selectedCourseId)
     }
 
