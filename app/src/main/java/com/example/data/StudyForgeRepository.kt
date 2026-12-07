@@ -46,7 +46,39 @@ class StudyForgeRepository(context: android.content.Context? = null) {
         streakDays.value = streak
     }
 
-    private val _courses = MutableStateFlow<List<Course>>(SampleDataSeed.courses)
+    private val _completedLessons = MutableStateFlow(prefs?.getStringSet("completed_lessons", emptySet())?.toSet() ?: emptySet<String>())
+    val completedLessons = _completedLessons.asStateFlow()
+    private val _bookmarks = MutableStateFlow(prefs?.getStringSet("bookmarked_lessons", emptySet())?.toSet() ?: emptySet<String>())
+    val bookmarks = _bookmarks.asStateFlow()
+    private val _focusMinutes = MutableStateFlow(prefs?.getInt("focus_minutes", 0) ?: 0)
+    val focusMinutes = _focusMinutes.asStateFlow()
+    private fun actualCourses() = SampleDataSeed.courses.map { c ->
+        val modules = if (c.id == "course_physics") SampleDataSeed.physicsModules else SampleDataSeed.programmingModules
+        val ids = modules.flatMap { it.lessons }.map { it.id }.toSet()
+        c.copy(completedLessons = ids.count { it in _completedLessons.value })
+    }
+    private val _courses = MutableStateFlow<List<Course>>(actualCourses())
+    fun completeLesson(id: String) {
+        if (getLesson(id) == null || id in _completedLessons.value) return
+        _completedLessons.update { it + id }
+        prefs?.edit()?.putStringSet("completed_lessons", _completedLessons.value.toSet())?.apply()
+        _courses.value = actualCourses()
+        markActivity()
+    }
+    fun toggleBookmark(id: String) {
+        _bookmarks.update { if (id in it) it - id else it + id }
+        prefs?.edit()?.putStringSet("bookmarked_lessons", _bookmarks.value.toSet())?.apply()
+    }
+    fun lessonNotes(id: String): String = prefs?.getString("note_" + id, "") ?: ""
+    fun saveLessonNotes(id: String, notes: String) {
+        prefs?.edit()?.putString("note_" + id, notes.take(20000))?.apply()
+    }
+    fun recordFocusSession(minutes: Int) {
+        if (minutes !in 1..120) return
+        _focusMinutes.update { (it + minutes).coerceAtMost(1000000) }
+        prefs?.edit()?.putInt("focus_minutes", _focusMinutes.value)?.apply()
+        markActivity()
+    }
     val courses: StateFlow<List<Course>> = _courses.asStateFlow()
 
     private val _questions = MutableStateFlow<List<Question>>(readList("questions", SampleQuestionsSeed.questions))
@@ -139,11 +171,14 @@ class StudyForgeRepository(context: android.content.Context? = null) {
     init { refreshStats() }
 
     fun getModulesForCourse(courseId: String): List<CourseModule> {
-        return if (courseId == "course_physics") {
-            SampleDataSeed.physicsModules
-        } else {
-            SampleDataSeed.programmingModules
+        val modules = when (courseId) {
+            "course_physics" -> SampleDataSeed.physicsModules
+            "course_programming" -> SampleDataSeed.programmingModules
+            else -> emptyList()
         }
+        return modules.map { module -> module.copy(lessons = module.lessons.map {
+            it.copy(isCompleted = it.id in _completedLessons.value)
+        }) }
     }
 
     fun getLesson(lessonId: String): Lesson? {
@@ -161,7 +196,7 @@ class StudyForgeRepository(context: android.content.Context? = null) {
                         title = found.title,
                         moduleTitle = m.title,
                         objectives = m.objectives,
-                        explanationText = "# ${found.title}\n\nThis academic lesson is derived from the official curriculum for **$courseCode** ($${m.title}).\n\n### Theoretical Foundations:\nMastering ${found.title} requires rigorous attention to core definitions, mathematical formulations, and algorithmic decomposition.\n\n### Analytical Steps:\n1. Establish the known variables and parameters.\n2. Apply the foundational governing equation or logic chart.\n3. Verify units and boundary conditions.\n4. Synthesize your final conclusion.",
+                        explanationText = "# ${found.title}\n\nThis is a generic study outline, not a verified complete lesson for **$courseCode** ($${m.title}).\n\n### Theoretical Foundations:\nMastering ${found.title} requires rigorous attention to core definitions, mathematical formulations, and algorithmic decomposition.\n\n### Analytical Steps:\n1. Establish the known variables and parameters.\n2. Apply the foundational governing equation or logic chart.\n3. Verify units and boundary conditions.\n4. Synthesize your final conclusion.",
                         keyTakeaways = listOf(
                             "Consistent practice reinforces conceptual clarity.",
                             "Review associated formulas and past exam papers.",
@@ -178,7 +213,7 @@ class StudyForgeRepository(context: android.content.Context? = null) {
                             correctIndex = 0,
                             explanation = "Academic rigor requires careful boundary condition analysis and respecting conservation laws."
                         ),
-                        sourceReference = m.sourceName ?: "StudyForge Core Academic Curriculum"
+                        sourceReference = "StudyForge generic outline — source verification pending"
                     )
                 }
             }
