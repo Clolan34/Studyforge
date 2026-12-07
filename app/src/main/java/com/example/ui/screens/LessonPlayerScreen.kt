@@ -201,23 +201,22 @@ fun LessonPlayerScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Lesson Tabs: Theory, Formulas, Worked Examples, Code, Quiz
+            // Map semantic tab IDs to visible positions; optional tabs may be absent.
+            val tabs = buildList {
+                add(0 to "Theory & Intuition")
+                if (lesson.formulas.isNotEmpty()) add(1 to "Formulas (${lesson.formulas.size})")
+                if (lesson.workedExamples.isNotEmpty()) add(2 to "Worked Solutions")
+                if (lesson.codeSnippet != null) add(3 to "Code & Implementation")
+                add(4 to "Practice Check")
+            }
             ScrollableTabRow(
-                selectedTabIndex = selectedTab,
+                selectedTabIndex = tabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
                 edgePadding = 16.dp,
                 containerColor = MaterialTheme.colorScheme.surface
             ) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Theory & Intuition") })
-                if (lesson.formulas.isNotEmpty()) {
-                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Formulas (${lesson.formulas.size})") })
+                tabs.forEach { (id, title) ->
+                    Tab(selected = selectedTab == id, onClick = { selectedTab = id }, text = { Text(title) })
                 }
-                if (lesson.workedExamples.isNotEmpty()) {
-                    Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Worked Solutions") })
-                }
-                if (lesson.codeSnippet != null) {
-                    Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Code & Implementation") })
-                }
-                Tab(selected = selectedTab == 4, onClick = { selectedTab = 4 }, text = { Text("Practice Check") })
             }
 
             LazyColumn(
