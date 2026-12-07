@@ -9,7 +9,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// Test a supported Android 12 runtime; production targetSdk remains unchanged.
+@Config(sdk = [31])
 class ExampleRobolectricTest {
 
   @Test
