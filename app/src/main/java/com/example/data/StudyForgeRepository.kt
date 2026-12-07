@@ -6,16 +6,53 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-class StudyForgeRepository {
+class StudyForgeRepository(context: android.content.Context? = null) {
+    private val prefs = context?.applicationContext?.getSharedPreferences("studyforge_state_v1", android.content.Context.MODE_PRIVATE)
+    private val moshi = com.squareup.moshi.Moshi.Builder()
+        .addLast(com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory()).build()
+    private inline fun <reified T> readList(key: String, fallback: List<T>): List<T> {
+        return try {
+            val raw = prefs?.getString(key, null) ?: return fallback
+            val type = com.squareup.moshi.Types.newParameterizedType(List::class.java, T::class.java)
+            moshi.adapter<List<T>>(type).fromJson(raw) ?: fallback
+        } catch (_: Exception) { fallback }
+    }
+    private inline fun <reified T> writeList(key: String, values: List<T>) {
+        val type = com.squareup.moshi.Types.newParameterizedType(List::class.java, T::class.java)
+        prefs?.edit()?.putString(key, moshi.adapter<List<T>>(type).toJson(values))?.apply()
+    }
+    private val activeDays = prefs?.getStringSet("active_days", emptySet())?.toMutableSet() ?: mutableSetOf()
+    private fun markActivity() {
+        activeDays.add(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
+        prefs?.edit()?.putStringSet("active_days", activeDays.toSet())?.apply()
+        refreshStats()
+    }
+    private fun refreshStats() {
+        val results = _examResults.value
+        questionsAnswered.value = results.sumOf { it.correctCount + it.incorrectCount }
+        averageScore.value = if (results.isEmpty()) 0.0 else results.map { it.percentage }.average()
+        examinationReadiness.value = averageScore.value.toInt().coerceIn(0, 100)
+        val latestTopicScores = mutableMapOf<String, Double>()
+        results.sortedBy { it.completedAt }.forEach { latestTopicScores.putAll(it.topicAccuracy) }
+        topicsMastered.value = latestTopicScores.count { it.value >= 80.0 }
+        val date = java.util.Calendar.getInstance()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        if (fmt.format(date.time) !in activeDays) date.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        var streak = 0
+        while (fmt.format(date.time) in activeDays) {
+            streak++
+            date.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        streakDays.value = streak
+    }
 
     private val _courses = MutableStateFlow<List<Course>>(SampleDataSeed.courses)
     val courses: StateFlow<List<Course>> = _courses.asStateFlow()
 
-    private val _questions = MutableStateFlow<List<Question>>(SampleQuestionsSeed.questions)
+    private val _questions = MutableStateFlow<List<Question>>(readList("questions", SampleQuestionsSeed.questions))
     val questions: StateFlow<List<Question>> = _questions.asStateFlow()
 
-    private val _flashcards = MutableStateFlow<List<Flashcard>>(
-        listOf(
+    private val _flashcards = MutableStateFlow<List<Flashcard>>(readList("flashcards", listOf(
             Flashcard(
                 id = "fc_1",
                 courseCode = "CSPC 132",
@@ -73,96 +110,33 @@ class StudyForgeRepository {
                 hint = "Look for the ampersand & symbol"
             )
         )
-    )
+    ))
     val flashcards: StateFlow<List<Flashcard>> = _flashcards.asStateFlow()
 
-    private val _studyTasks = MutableStateFlow<List<StudyTask>>(
-        listOf(
+    private val _studyTasks = MutableStateFlow<List<StudyTask>>(readList("tasks", listOf(
             StudyTask("task_1", "Master Vector Component Resolution", "CSPC 132", "Vectors", "LESSON", 20, false, "HIGH"),
             StudyTask("task_2", "Solve 5 Uniform Acceleration Problems", "CSPC 132", "Kinematics", "PRACTICE", 25, false, "HIGH"),
-            StudyTask("task_3", "Interactive Physics Lab: Vector Visualizer", "CSPC 132", "Vectors", "LAB", 15, true, "MEDIUM"),
+            StudyTask("task_3", "Interactive Physics Lab: Vector Visualizer", "CSPC 132", "Vectors", "LAB", 15, false, "MEDIUM"),
             StudyTask("task_4", "Trace C++ Loop Output in Programming Lab", "CSSD 101", "Loops", "LAB", 20, false, "HIGH"),
             StudyTask("task_5", "Review 10 Spaced Repetition Flashcards", "CSPC 132", "Review", "REVISION", 10, false, "MEDIUM")
         )
-    )
+    ))
     val studyTasks: StateFlow<List<StudyTask>> = _studyTasks.asStateFlow()
 
-    private val _documents = MutableStateFlow<List<StudyDocument>>(
-        listOf(
-            StudyDocument(
-                id = "doc_1",
-                title = "Uniform Accelerated Motion.pdf",
-                courseCode = "CSPC 132",
-                fileType = "PDF",
-                uploadedDate = "2026-11-10",
-                pageCount = 18,
-                status = DocumentStatus.READY,
-                extractedTopicsCount = 5,
-                summary = "Full coverage of 1D kinematics, the 4 acceleration equations, free-fall gravity experiments, and velocity-time profile calculations.",
-                keyFormulasExtracted = 6
-            ),
-            StudyDocument(
-                id = "doc_2",
-                title = "Physics for Computing — 2024 Exam Paper.pdf",
-                courseCode = "CSPC 132",
-                fileType = "PDF",
-                uploadedDate = "2026-11-10",
-                pageCount = 6,
-                status = DocumentStatus.READY,
-                extractedTopicsCount = 4,
-                summary = "Official university examination paper: Section A 20 multiple choice questions, Section B 4 structured analytical questions with marking schemes.",
-                keyFormulasExtracted = 8
-            ),
-            StudyDocument(
-                id = "doc_3",
-                title = "Vectors — Level 100.pdf",
-                courseCode = "CSPC 132",
-                fileType = "PDF",
-                uploadedDate = "2026-11-09",
-                pageCount = 24,
-                status = DocumentStatus.READY,
-                extractedTopicsCount = 6,
-                summary = "Geometric and algebraic representations of vectors, dot products, cross products, coordinate systems, and force resolutions.",
-                keyFormulasExtracted = 9
-            ),
-            StudyDocument(
-                id = "doc_4",
-                title = "Starting Out with C++: Control Structures (Tony Gaddis).pdf",
-                courseCode = "CSSD 101",
-                fileType = "PDF",
-                uploadedDate = "2026-11-08",
-                pageCount = 42,
-                status = DocumentStatus.READY,
-                extractedTopicsCount = 8,
-                summary = "Chapters 2 through 7: data representation, conditional branching, while/for loops, functions, pass-by-reference, and 1D arrays.",
-                keyFormulasExtracted = 0
-            ),
-            StudyDocument(
-                id = "doc_5",
-                title = "CSSD 101 Planning Your Solutions — PAC & IPO.docx",
-                courseCode = "CSSD 101",
-                fileType = "DOCX",
-                uploadedDate = "2026-11-08",
-                pageCount = 14,
-                status = DocumentStatus.READY,
-                extractedTopicsCount = 4,
-                summary = "Problem Analysis Charts, Input-Process-Output tables, ANSI standard flowchart symbols, and pseudocode standards.",
-                keyFormulasExtracted = 0
-            )
-        )
-    )
+    private val _documents = MutableStateFlow<List<StudyDocument>>(readList("documents", emptyList()))
     val documents: StateFlow<List<StudyDocument>> = _documents.asStateFlow()
 
-    private val _examResults = MutableStateFlow<List<ExamResult>>(emptyList())
+    private val _examResults = MutableStateFlow<List<ExamResult>>(readList("exams", emptyList()))
     val examResults: StateFlow<List<ExamResult>> = _examResults.asStateFlow()
 
     // Analytics state
-    val streakDays = MutableStateFlow(4)
-    val questionsAnswered = MutableStateFlow(48)
-    val averageScore = MutableStateFlow(84.5)
-    val topicsMastered = MutableStateFlow(9)
-    val examinationReadiness = MutableStateFlow(78)
-    val examDate = MutableStateFlow("Dec 18, 2026 (37 Days Left)")
+    val streakDays = MutableStateFlow(0)
+    val questionsAnswered = MutableStateFlow(0)
+    val averageScore = MutableStateFlow(0.0)
+    val topicsMastered = MutableStateFlow(0)
+    val examinationReadiness = MutableStateFlow(0)
+    val examDate = MutableStateFlow(prefs?.getString("exam_date", null) ?: "Set your exam date")
+    init { refreshStats() }
 
     fun getModulesForCourse(courseId: String): List<CourseModule> {
         return if (courseId == "course_physics") {
@@ -216,6 +190,8 @@ class StudyForgeRepository {
         _studyTasks.update { list ->
             list.map { if (it.id == taskId) it.copy(isCompleted = !it.isCompleted) else it }
         }
+        writeList("tasks", _studyTasks.value)
+        markActivity()
     }
 
     fun addCustomTask(title: String, courseCode: String, topic: String, duration: Int) {
@@ -230,15 +206,14 @@ class StudyForgeRepository {
             priority = "MEDIUM"
         )
         _studyTasks.update { listOf(newTask) + it }
+        writeList("tasks", _studyTasks.value)
     }
 
     fun recordExamResult(result: ExamResult) {
+        if (_examResults.value.any { it.id == result.id }) return
         _examResults.update { listOf(result) + it }
-        questionsAnswered.update { it + result.totalQuestions }
-        averageScore.update {
-            val total = _examResults.value.sumOf { it.percentage }
-            total / _examResults.value.size
-        }
+        writeList("exams", _examResults.value)
+        markActivity()
     }
 
     fun reviewFlashcard(cardId: String, rating: ReviewRating) {
@@ -248,8 +223,8 @@ class StudyForgeRepository {
                     val newRepetitions = if (rating == ReviewRating.AGAIN) 0 else card.repetitions + 1
                     val newInterval = when (rating) {
                         ReviewRating.AGAIN -> 1
-                        ReviewRating.GOOD -> (card.intervalDays * card.easeFactor).toInt().coerceAtLeast(1)
-                        ReviewRating.EASY -> (card.intervalDays * card.easeFactor * 1.5).toInt().coerceAtLeast(3)
+                        ReviewRating.GOOD -> (card.intervalDays * card.easeFactor).toInt().coerceIn(1, 365)
+                        ReviewRating.EASY -> (card.intervalDays * card.easeFactor * 1.5).toInt().coerceIn(3, 365)
                     }
                     card.copy(
                         repetitions = newRepetitions,
@@ -259,29 +234,36 @@ class StudyForgeRepository {
                 } else card
             }
         }
+        writeList("flashcards", _flashcards.value)
+        markActivity()
+    }
+
+    fun addFlashcard(front: String, back: String, course: String, topic: String) {
+        if (front.isBlank() || back.isBlank()) return
+        val card = Flashcard(java.util.UUID.randomUUID().toString(), course.trim(), topic.trim(),
+            FlashcardCategory.CONCEPT, front.trim(), back.trim())
+        _flashcards.update { listOf(card) + it }
+        writeList("flashcards", _flashcards.value)
     }
 
     fun addGeneratedQuestion(question: Question) {
         _questions.update { listOf(question) + it }
+        writeList("questions", _questions.value)
     }
 
+    fun addImportedDocument(document: StudyDocument) {
+        _documents.update { listOf(document) + it }
+        writeList("documents", _documents.value)
+    }
+    // Compatibility with older callers: do not pretend metadata is a processed document.
     fun addCustomDocument(title: String, courseCode: String, type: String) {
-        val newDoc = StudyDocument(
-            id = "doc_${System.currentTimeMillis()}",
-            title = title,
-            courseCode = courseCode,
-            fileType = type,
-            uploadedDate = "2026-11-11",
-            pageCount = 12,
-            status = DocumentStatus.READY,
-            extractedTopicsCount = 3,
-            summary = "User-uploaded document processed by StudyForge extraction pipeline. Extracted formulas and structured practice exercises.",
-            keyFormulasExtracted = 4
-        )
-        _documents.update { listOf(newDoc) + it }
+        addImportedDocument(StudyDocument(java.util.UUID.randomUUID().toString(), title, courseCode,
+            type, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()),
+            0, DocumentStatus.NEEDS_REVIEW, 0, "Metadata only. Select an actual file to import content.", 0))
     }
 
     fun updateExamDate(newDate: String) {
-        examDate.value = newDate
+        examDate.value = newDate.trim()
+        prefs?.edit()?.putString("exam_date", examDate.value)?.apply()
     }
 }
