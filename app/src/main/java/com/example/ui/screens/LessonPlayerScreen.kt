@@ -47,17 +47,19 @@ fun LessonPlayerScreen(
     var currentLessonId by remember { mutableStateOf(lessonId) }
     val lesson = remember(currentLessonId) { repository.getLesson(currentLessonId) }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedOptionIndex by remember { mutableStateOf<Int?>(null) }
-    var hasAnswered by remember { mutableStateOf(false) }
-    var isSavedToNotes by remember { mutableStateOf(false) }
+    var selectedTab by remember(currentLessonId) { mutableIntStateOf(0) }
+    var selectedOptionIndex by remember(currentLessonId) { mutableStateOf<Int?>(null) }
+    var hasAnswered by remember(currentLessonId) { mutableStateOf(false) }
+    val bookmarks by repository.bookmarks.collectAsState()
+    val completed by repository.completedLessons.collectAsState()
+    val isSavedToNotes = currentLessonId in bookmarks
 
     var showLessonCalculator by remember { mutableStateOf(false) }
     var calcPresetExpression by remember { mutableStateOf("") }
 
     var showOutlineDialog by remember { mutableStateOf(false) }
     var showAssistantDialog by remember { mutableStateOf(false) }
-    var personalNotesText by remember { mutableStateOf("") }
+    var personalNotesText by remember(currentLessonId) { mutableStateOf(repository.lessonNotes(currentLessonId)) }
 
     if (lesson == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -109,10 +111,10 @@ fun LessonPlayerScreen(
                     // Download / Save Lesson
                     IconButton(
                         onClick = {
-                            isSavedToNotes = !isSavedToNotes
+                            repository.toggleBookmark(currentLessonId)
                             Toast.makeText(
                                 context,
-                                if (isSavedToNotes) "Lesson saved for offline exam revision" else "Removed from saved notes",
+                                if (!isSavedToNotes) "Lesson saved for offline exam revision" else "Removed from saved notes",
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -186,7 +188,7 @@ fun LessonPlayerScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
                     ) {
-                        Text("Verify Understanding")
+                        Text(if (currentLessonId in completed) "Review practice" else "Verify Understanding")
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(Icons.Default.ArrowForwardIos, contentDescription = null, modifier = Modifier.size(14.dp))
                     }
@@ -411,6 +413,7 @@ fun LessonPlayerScreen(
                                 onSelectOption = {
                                     selectedOptionIndex = it
                                     hasAnswered = true
+                                    if (it == lesson.checkQuestion.correctIndex) repository.completeLesson(currentLessonId)
                                 },
                                 onReset = {
                                     selectedOptionIndex = null
@@ -583,7 +586,7 @@ fun LessonPlayerScreen(
 
                     OutlinedTextField(
                         value = personalNotesText,
-                        onValueChange = { personalNotesText = it },
+                        onValueChange = { personalNotesText = it; repository.saveLessonNotes(currentLessonId, it) },
                         placeholder = { Text("Write personal insights or memory hooks...") },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3
