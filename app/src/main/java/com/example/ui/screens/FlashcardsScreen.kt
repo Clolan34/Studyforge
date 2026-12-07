@@ -38,9 +38,41 @@ fun FlashcardsScreen(
     var selectedCategory by remember { mutableStateOf<FlashcardCategory?>(null) }
     var currentIndex by remember { mutableIntStateOf(0) }
     var isFlipped by remember { mutableStateOf(false) }
+    var dueOnly by remember { mutableStateOf(true) }
+    var showCreate by remember { mutableStateOf(false) }
+    val dueCount = allCards.count { it.nextReviewDate <= System.currentTimeMillis() }
 
-    val filteredCards = remember(allCards, selectedCategory) {
-        if (selectedCategory == null) allCards else allCards.filter { it.category == selectedCategory }
+    val filteredCards = remember(allCards, selectedCategory, dueOnly) {
+        allCards.filter { (selectedCategory == null || it.category == selectedCategory) &&
+            (!dueOnly || it.nextReviewDate <= System.currentTimeMillis()) }
+            .sortedBy { it.nextReviewDate }
+    }
+    LaunchedEffect(filteredCards.size) { currentIndex = currentIndex.coerceIn(0, (filteredCards.size - 1).coerceAtLeast(0)) }
+
+    if (showCreate) {
+        var front by remember { mutableStateOf("") }
+        var back by remember { mutableStateOf("") }
+        var course by remember { mutableStateOf("CSSD 101") }
+        var topic by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("Create a revision flashcard") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(course, { course = it }, label = { Text("Course code") }, singleLine = true)
+                    OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
+                    OutlinedTextField(front, { front = it }, label = { Text("Question / cue") }, maxLines = 3)
+                    OutlinedTextField(back, { back = it }, label = { Text("Answer / explanation") }, maxLines = 4)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    repository.addFlashcard(front, back, course, topic)
+                    showCreate = false; selectedCategory = null; currentIndex = 0; isFlipped = false
+                }, enabled = front.isNotBlank() && back.isNotBlank() && course.isNotBlank() && topic.isNotBlank()) { Text("Save card") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+        )
     }
 
     val currentCard = filteredCards.getOrNull(currentIndex.coerceIn(0, (filteredCards.size - 1).coerceAtLeast(0)))
@@ -76,6 +108,12 @@ fun FlashcardsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = dueOnly, onClick = { dueOnly = true; currentIndex = 0; isFlipped = false }, label = { Text("Due ($dueCount)") })
+                FilterChip(selected = !dueOnly, onClick = { dueOnly = false; currentIndex = 0; isFlipped = false }, label = { Text("All cards") })
+                TextButton(onClick = { showCreate = true }) { Text("+ New card") }
+            }
 
             // Category Filter Chips
             LazyRow(
@@ -283,10 +321,11 @@ fun FlashcardsScreen(
                             onClick = {
                                 repository.reviewFlashcard(currentCard.id, ReviewRating.AGAIN)
                                 isFlipped = false
-                                if (currentIndex < filteredCards.size - 1) currentIndex++ else currentIndex = 0
+                                if (!dueOnly && currentIndex < filteredCards.size - 1) currentIndex++ else currentIndex = 0
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
                             shape = RoundedCornerShape(12.dp),
+                            enabled = isFlipped,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Again (1d)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -296,32 +335,34 @@ fun FlashcardsScreen(
                             onClick = {
                                 repository.reviewFlashcard(currentCard.id, ReviewRating.GOOD)
                                 isFlipped = false
-                                if (currentIndex < filteredCards.size - 1) currentIndex++ else currentIndex = 0
+                                if (!dueOnly && currentIndex < filteredCards.size - 1) currentIndex++ else currentIndex = 0
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Indigo600),
                             shape = RoundedCornerShape(12.dp),
+                            enabled = isFlipped,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Good (3d)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Good", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Button(
                             onClick = {
                                 repository.reviewFlashcard(currentCard.id, ReviewRating.EASY)
                                 isFlipped = false
-                                if (currentIndex < filteredCards.size - 1) currentIndex++ else currentIndex = 0
+                                if (!dueOnly && currentIndex < filteredCards.size - 1) currentIndex++ else currentIndex = 0
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
                             shape = RoundedCornerShape(12.dp),
+                            enabled = isFlipped,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Easy (7d)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Easy", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             } else {
                 item {
-                    Text("No flashcards found for selected filter.")
+                    Text(if (dueOnly) "All due cards reviewed. Switch to All cards for extra practice." else "No flashcards found for selected filter.")
                 }
             }
         }
