@@ -47,13 +47,19 @@ fun ExamSimulatorScreen(
     val allQuestions by repository.questions.collectAsState()
 
     // Filter questions based on configuration
-    val examQuestions = remember(configuration, allQuestions) {
-        val filtered = allQuestions.filter {
-            (configuration.courseCode.isEmpty() || it.courseCode.contains(configuration.courseCode, ignoreCase = true)) &&
-            (configuration.difficulty == null || it.difficulty == configuration.difficulty)
+    val examQuestions = remember(configuration) {
+        com.example.data.ExamAssessment.selectQuestions(allQuestions, configuration).shuffled().take(configuration.questionCount.coerceAtLeast(1))
+    }
+    if (examQuestions.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("No matching automatically markable questions", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+            Text("Choose a broader topic or difficulty. StudyForge will not substitute unrelated questions.")
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = onFinishExam) { Text("Back to practice") }
         }
-        val pool = if (filtered.size >= configuration.questionCount) filtered else allQuestions
-        pool.shuffled().take(configuration.questionCount)
+        return
     }
 
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -66,7 +72,9 @@ fun ExamSimulatorScreen(
     }
 
     // Timer state
-    var secondsRemaining by remember { mutableLongStateOf((configuration.timeLimitMinutes * 60).toLong()) }
+    val durationSeconds = configuration.timeLimitMinutes.coerceAtLeast(1) * 60L
+    var deadline by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime() + durationSeconds * 1000L) }
+    var secondsRemaining by remember { mutableLongStateOf(durationSeconds) }
     var isSubmitted by remember { mutableStateOf(false) }
     var showSubmitConfirmDialog by remember { mutableStateOf(false) }
     var showExamCalculator by remember { mutableStateOf(false) }
@@ -81,8 +89,8 @@ fun ExamSimulatorScreen(
     LaunchedEffect(isSubmitted) {
         if (!isSubmitted) {
             while (secondsRemaining > 0) {
-                delay(1000L)
-                secondsRemaining--
+                delay(250L)
+                secondsRemaining = ((deadline - android.os.SystemClock.elapsedRealtime() + 999L) / 1000L).coerceIn(0L, durationSeconds)
             }
             if (secondsRemaining <= 0) {
                 isSubmitted = true
@@ -109,7 +117,7 @@ fun ExamSimulatorScreen(
 
                 if (resp == null || !resp.isAnswered) {
                     unanswered++
-                } else if (resp.selectedOptionIndex == q.correctOptionIndex) {
+                } else if (com.example.data.ExamAssessment.isCorrect(q, resp)) {
                     correct++
                     earnedMarks += q.marks
                     topicCorrectMap[q.topic] = (topicCorrectMap[q.topic] ?: 0) + 1
@@ -119,7 +127,7 @@ fun ExamSimulatorScreen(
             }
 
             val percentage = if (totalMarks > 0) (earnedMarks.toDouble() / totalMarks) * 100.0 else 0.0
-            val timeTaken = (configuration.timeLimitMinutes * 60) - secondsRemaining
+            val timeTaken = durationSeconds - secondsRemaining
 
             val topicAccuracy = topicTotalMap.mapValues { (topic, count) ->
                 val c = topicCorrectMap[topic] ?: 0
@@ -165,7 +173,8 @@ fun ExamSimulatorScreen(
                 userResponses.clear()
                 examQuestions.forEach { q -> userResponses[q.id] = UserQuestionResponse(questionId = q.id) }
                 currentIndex = 0
-                secondsRemaining = (configuration.timeLimitMinutes * 60).toLong()
+                deadline = android.os.SystemClock.elapsedRealtime() + durationSeconds * 1000L
+                secondsRemaining = durationSeconds
                 isSubmitted = false
                 examResult = null
             },
@@ -188,7 +197,7 @@ fun ExamSimulatorScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "$currentSection • Question ${currentIndex + 1} of ${examQuestions.size}",
+                            text = "Question ${currentIndex + 1} of ${examQuestions.size} • ${configuration.courseCode.ifBlank { "All courses" }}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -574,7 +583,7 @@ fun ExamSimulatorScreen(
                                         isAnswered = it.isNotBlank()
                                     )
                                 },
-                                label = { Text("Enter your calculated numerical answer") },
+                                label = { Text(if (question.numericalAnswer != null) "Enter numerical answer (number only)" else "Enter your answer") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -949,7 +958,7 @@ private fun ExamResultsView(
         items(questions.size) { idx ->
             val q = questions[idx]
             val resp = userResponses[q.id]
-            val isCorrect = resp?.selectedOptionIndex == q.correctOptionIndex
+            val isCorrect = com.example.data.ExamAssessment.isCorrect(q, resp)
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -979,7 +988,7 @@ private fun ExamResultsView(
                             color = if (isCorrect) SuccessGreen.copy(alpha = 0.15f) else ErrorRed.copy(alpha = 0.15f)
                         ) {
                             Text(
-                                text = if (isCorrect) "✓ Correct" else "✗ Incorrect",
+                                text = if (resp?.isAnswered != true) "Unanswered" else if (isCorrect) "✓ Correct" else "✗ Not matched",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isCorrect) SuccessGreen else ErrorRed,
@@ -996,6 +1005,9 @@ private fun ExamResultsView(
                         } else "Unanswered"
                         Text(text = "Your Answer: $yourAnswer", style = MaterialTheme.typography.bodySmall, color = if (isCorrect) SuccessGreen else ErrorRed)
                         Text(text = "Correct Answer: ${q.correctAnswer}", style = MaterialTheme.typography.bodySmall, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text(text = "Your answer: ${resp?.enteredTextAnswer?.ifBlank { "Unanswered" } ?: "Unanswered"}", style = MaterialTheme.typography.bodySmall)
+                        Text(text = "Reference answer: ${q.correctAnswer}", style = MaterialTheme.typography.bodySmall, color = SuccessGreen)
                     }
 
                     // Explanation Box
