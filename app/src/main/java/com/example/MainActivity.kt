@@ -21,7 +21,7 @@ import com.example.ui.theme.StudyForgeTheme
 
 class MainActivity : ComponentActivity() {
 
-    private val repository = StudyForgeRepository()
+    private val repository by lazy { StudyForgeRepository(applicationContext) }
     private val aiTutorService = AiTutorService()
 
     override fun onCreate(savedInstanceState: Bundle?) {
