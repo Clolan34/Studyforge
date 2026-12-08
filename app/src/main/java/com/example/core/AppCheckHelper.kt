@@ -53,7 +53,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             val resId = context.resources.getIdentifier(RECAPTCHA_SITE_KEY_RES, "string", context.packageName)
             val siteKey = if (resId != 0) context.getString(resId) else ""
             val provider = if (siteKey.isNotBlank()) {
-                RecaptchaAppCheckProviderFactory.getInstance()
+                RecaptchaAppCheckProviderFactory.getInstance(siteKey)
             } else {
                 PlayIntegrityAppCheckProviderFactory.getInstance()
             }
