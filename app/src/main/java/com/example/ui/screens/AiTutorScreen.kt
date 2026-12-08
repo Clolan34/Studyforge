@@ -30,7 +30,8 @@ data class ChatMessage(
     val id: String,
     val sender: String, // "USER" or "AI"
     val text: String,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val isOffline: Boolean = false
 )
 
 @Composable
@@ -42,18 +43,23 @@ fun AiTutorScreen(
     var selectedMode by remember { mutableStateOf(TutorMode.SOCRATIC_HINT) }
     var inputText by remember { mutableStateOf(initialPrompt) }
     var isLoading by remember { mutableStateOf(false) }
+    val cloudConfigured = remember(aiTutorService) { aiTutorService.isCloudConfigured() }
 
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
                 id = "msg_0",
-                sender = "AI",
-                text = "Welcome to the StudyForge AI Tutor. I use the Socratic method to guide you through CSPC 132 (Physics for Computing) and CSSD 101 (Programming and Problem Solving).\n\nSelect a mode above or ask about any formula, derivation, or C++ algorithm."
+                sender = "WELCOME",
+                text = "Ask about a lesson, work through an example, or request a hint. Offline help covers vector components, kinematics, C++ loops, and PAC/IPO charts."
             )
         )
     }
 
     val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size, isLoading) {
+        listState.animateScrollToItem(if (isLoading) messages.size else messages.lastIndex)
+    }
 
     // Handle initial prompt passed from lesson
     LaunchedEffect(initialPrompt) {
@@ -95,13 +101,14 @@ fun AiTutorScreen(
                     }
                     Column {
                         Text(
-                            text = "Gemini Socratic AI Tutor",
+                            text = "StudyForge Text Tutor",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Powered by Firebase AI Logic (gemini-3.8-flash)",
+                            text = if (cloudConfigured) "Cloud AI when connected. Questions are sent to Gemini." else
+                                "Offline help only. Live AI is not configured in this build.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -110,7 +117,7 @@ fun AiTutorScreen(
             }
 
             // Mode Selector Chips
-            LazyRow(
+            if (cloudConfigured) LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -134,8 +141,8 @@ fun AiTutorScreen(
             ) {
                 item {
                     AssistChip(
-                        onClick = { inputText = "Explain Dot Product vs Cross Product with practical computing examples." },
-                        label = { Text("Dot vs Cross Product", fontSize = 11.sp) }
+                        onClick = { inputText = "Help me resolve a vector into horizontal and vertical components." },
+                        label = { Text("Vector components", fontSize = 11.sp) }
                     )
                 }
                 item {
@@ -152,8 +159,8 @@ fun AiTutorScreen(
                 }
                 item {
                     AssistChip(
-                        onClick = { inputText = "Why does pass-by-value not change the original variable in C++?" },
-                        label = { Text("Pass by Value vs Reference", fontSize = 11.sp) }
+                        onClick = { inputText = "How do I trace a C++ loop to check for an off-by-one error?" },
+                        label = { Text("Trace a loop", fontSize = 11.sp) }
                     )
                 }
             }
@@ -189,7 +196,7 @@ fun AiTutorScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Indigo400)
-                                Text("AI Tutor is formulating Socratic response...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Preparing a reply...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -199,7 +206,7 @@ fun AiTutorScreen(
 
         // Input Bar
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().imePadding(),
             tonalElevation = 6.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
         ) {
@@ -212,7 +219,7 @@ fun AiTutorScreen(
             ) {
                 OutlinedTextField(
                     value = inputText,
-                    onValueChange = { inputText = it },
+                    onValueChange = { inputText = it.take(2_000) },
                     placeholder = { Text("Ask a physics formula or programming question...", fontSize = 13.sp) },
                     modifier = Modifier
                         .weight(1f)
@@ -225,21 +232,31 @@ fun AiTutorScreen(
                     onClick = {
                         val query = inputText.trim()
                         if (query.isNotBlank() && !isLoading) {
+                            val history = messages.filter { !it.isOffline && (it.sender == "USER" || it.sender == "AI") }
+                                .takeLast(4).map { it.sender to it.text }
+                            val mode = selectedMode
                             inputText = ""
-                            messages.add(ChatMessage(id = "user_${System.currentTimeMillis()}", sender = "USER", text = query))
+                            messages.add(ChatMessage(id = "msg_${messages.size}", sender = "USER", text = query))
                             isLoading = true
 
                             coroutineScope.launch {
-                                listState.animateScrollToItem(messages.size - 1)
-                                val history = messages.takeLast(4).map { it.sender to it.text }
-                                val (isRealAi, responseText) = aiTutorService.askTutor(
-                                    studentQuery = query,
-                                    mode = selectedMode,
-                                    conversationHistory = history
-                                )
-                                messages.add(ChatMessage(id = "ai_${System.currentTimeMillis()}", sender = "AI", text = responseText))
-                                isLoading = false
-                                listState.animateScrollToItem(messages.size - 1)
+                                try {
+                                    val (isRealAi, responseText) = aiTutorService.askTutor(
+                                        studentQuery = query,
+                                        mode = mode,
+                                        conversationHistory = history
+                                    )
+                                    messages.add(
+                                        ChatMessage(
+                                            id = "msg_${messages.size}",
+                                            sender = "AI",
+                                            text = responseText,
+                                            isOffline = !isRealAi
+                                        )
+                                    )
+                                } finally {
+                                    isLoading = false
+                                }
                             }
                         }
                     },
@@ -292,7 +309,11 @@ private fun ChatBubble(message: ChatMessage) {
                     ) {
                         Icon(Icons.Default.Psychology, contentDescription = null, tint = Indigo400, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "StudyForge Socratic Tutor",
+                            text = when {
+                                message.isOffline -> "Saved offline help"
+                                message.sender == "WELCOME" -> "StudyForge"
+                                else -> "Gemini"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Indigo400
