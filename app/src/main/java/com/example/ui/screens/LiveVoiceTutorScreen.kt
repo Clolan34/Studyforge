@@ -59,11 +59,14 @@ private const val CAPTION_LIMIT = 2_000
 
 @OptIn(PublicPreviewAPI::class)
 @Composable
-fun LiveVoiceTutorScreen(onOpenTextTutor: () -> Unit) {
+fun LiveVoiceTutorScreen(
+    onOpenTextTutor: () -> Unit,
+    hasFirebaseConfig: Boolean? = null
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    val firebaseConfigured = remember(context.applicationContext) {
+    val firebaseConfigured = hasFirebaseConfig ?: remember(context.applicationContext) {
         FirebaseApp.getApps(context.applicationContext).any {
             it.name == FirebaseApp.DEFAULT_APP_NAME
         }
