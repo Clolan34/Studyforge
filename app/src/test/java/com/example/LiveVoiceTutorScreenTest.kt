@@ -24,7 +24,7 @@ class LiveVoiceTutorScreenTest {
         var openedTextTutor = false
         compose.setContent {
             MaterialTheme {
-                LiveVoiceTutorScreen(onOpenTextTutor = { openedTextTutor = true })
+                LiveVoiceTutorScreen(onOpenTextTutor = { openedTextTutor = true }, hasFirebaseConfig = false)
             }
         }
         compose.onNodeWithText("Live voice isn’t set up in this build. Connect StudyForge to Firebase AI Logic first.")

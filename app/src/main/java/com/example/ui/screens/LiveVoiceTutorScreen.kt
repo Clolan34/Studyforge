@@ -45,11 +45,10 @@ import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.liveGenerationConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,11 +58,14 @@ private const val CAPTION_LIMIT = 2_000
 
 @OptIn(PublicPreviewAPI::class)
 @Composable
-fun LiveVoiceTutorScreen(onOpenTextTutor: () -> Unit) {
+fun LiveVoiceTutorScreen(
+    onOpenTextTutor: () -> Unit,
+    hasFirebaseConfig: Boolean? = null
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    val firebaseConfigured = remember(context.applicationContext) {
+    val firebaseConfigured = hasFirebaseConfig ?: remember(context.applicationContext) {
         FirebaseApp.getApps(context.applicationContext).any {
             it.name == FirebaseApp.DEFAULT_APP_NAME
         }
@@ -110,6 +112,7 @@ fun LiveVoiceTutorScreen(onOpenTextTutor: () -> Unit) {
                 } else {
                     // Firebase owns the microphone recorder and audio playback. The Compose scope
                     // receives callbacks to serialize updates to UI state; captions stay in memory.
+                    val serverEnding = CompletableDeferred<Unit>()
                     connected.startAudioConversation(
                         functionCallHandler = null,
                         transcriptHandler = { input, output ->
@@ -120,13 +123,12 @@ fun LiveVoiceTutorScreen(onOpenTextTutor: () -> Unit) {
                                 }
                             }
                         },
+                        goAwayHandler = { serverEnding.complete(Unit) },
                         enableInterruptions = true
                     )
                     status = "Live • microphone on"
-                    val completed = withTimeoutOrNull(10 * 60_000L) {
-                        while (isActive && !connected.isClosed()) delay(500L)
-                        true
-                    }
+                    // The SDK's isClosed() can consume an incoming audio frame.
+                    val completed = withTimeoutOrNull(10 * 60_000L) { serverEnding.await() }
                     status = if (completed == null) "Session ended after 10 minutes. Start again to continue."
                     else "Connection ended. Start again to reconnect."
                 }
