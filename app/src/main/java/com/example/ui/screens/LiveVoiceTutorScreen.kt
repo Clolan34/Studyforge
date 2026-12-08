@@ -45,6 +45,7 @@ import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.liveGenerationConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -83,7 +84,8 @@ fun LiveVoiceTutorScreen(onOpenTextTutor: () -> Unit) {
         inputCaption = ""
         outputCaption = ""
         status = "Connecting to Gemini…"
-        sessionJob = scope.launch {
+        lateinit var ownJob: Job
+        ownJob = scope.launch(start = CoroutineStart.LAZY) {
             var session: LiveSession? = null
             try {
                 val model = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
@@ -112,7 +114,7 @@ fun LiveVoiceTutorScreen(onOpenTextTutor: () -> Unit) {
                         functionCallHandler = null,
                         transcriptHandler = { input, output ->
                             scope.launch {
-                                if (sessionJob?.isActive == true) {
+                                if (sessionJob === ownJob && ownJob.isActive) {
                                     input?.text?.let { inputCaption = (inputCaption + it).takeLast(CAPTION_LIMIT) }
                                     output?.text?.let { outputCaption = (outputCaption + it).takeLast(CAPTION_LIMIT) }
                                 }
@@ -154,6 +156,8 @@ fun LiveVoiceTutorScreen(onOpenTextTutor: () -> Unit) {
                 sessionJob = null
             }
         }
+        sessionJob = ownJob
+        ownJob.start()
     }
 
     val microphonePermission = rememberLauncherForActivityResult(
