@@ -47,6 +47,7 @@ enum class NavigationRoute(
     DASHBOARD("dashboard", "Dashboard", NavCategory.LEARNING, Icons.Default.Dashboard),
     COURSES("courses", "My Courses", NavCategory.LEARNING, Icons.Default.School),
     AI_TUTOR("ai_tutor", "AI Socratic Tutor", NavCategory.LEARNING, Icons.Default.Psychology),
+    VOICE_TUTOR("voice_tutor", "Live Voice Tutor", NavCategory.LEARNING, Icons.Default.Mic),
     LIBRARY("library", "Study Library & Files", NavCategory.LEARNING, Icons.Default.FolderOpen),
 
     PRACTICE("practice", "Practice & Mock Exams", NavCategory.EXAM_PREPARATION, Icons.Default.Quiz),
@@ -514,6 +515,13 @@ fun AppNavigation(
                             aiTutorService = aiTutorService,
                             initialPrompt = tutorInitialPrompt
                         )
+                    }
+
+                    NavigationRoute.VOICE_TUTOR -> {
+                        LiveVoiceTutorScreen(onOpenTextTutor = {
+                            tutorInitialPrompt = ""
+                            currentRoute = NavigationRoute.AI_TUTOR
+                        })
                     }
 
                     NavigationRoute.FLASHCARDS -> {
