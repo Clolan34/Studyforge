@@ -1,0 +1,7 @@
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#07152E</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_readforge</item>
+        <item name="android:windowBackground">#07152E</item>
+    </style>
+</resources>
