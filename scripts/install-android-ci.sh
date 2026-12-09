@@ -14,6 +14,8 @@ pull() {
 }
 pull platform-35_r02.zip 0bb560a90a7a2cbd0dd8348224d518b638fe7949 platform
 mv "$(dirname "$(find "$work/platform" -name android.jar -print -quit)")" "$sdk/platforms/android-35"
+pull build-tools_r34-linux.zip d6d58e0c6925a9e4d9a541e84cd1f405c2f9d2a9 buildtools34
+mv "$(dirname "$(find "$work/buildtools34" -name aapt -print -quit)")" "$sdk/build-tools/34.0.0"
 pull build-tools_r35_linux.zip 2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc buildtools
 mv "$(dirname "$(find "$work/buildtools" -name aapt -print -quit)")" "$sdk/build-tools/35.0.0"
 pull platform-tools_r37.0.4-linux.zip ea47cb02c83c6194957d618fe62c3d68bccd7f38 platformtools
