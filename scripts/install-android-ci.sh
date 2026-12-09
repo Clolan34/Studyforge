@@ -3,7 +3,7 @@ set -euo pipefail
 : "${RUNNER_TEMP:?Needs a CI runner scratch area}"
 sdk="$RUNNER_TEMP/readforge-android-sdk"
 work="$RUNNER_TEMP/readforge-sdk-staging"
-mkdir -p "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk" "$work"
+mkdir -p "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk" "$sdk/cmake" "$work"
 pull() {
   local archive="$1" sha="$2" dir="$work/$3"
   mkdir -p "$dir"
@@ -20,6 +20,9 @@ pull platform-tools_r37.0.4-linux.zip ea47cb02c83c6194957d618fe62c3d68bccd7f38 p
 mv "$work/platformtools/platform-tools" "$sdk/platform-tools"
 pull android-ndk-r27-linux.zip 5e5cd517bdb98d7e0faf2c494a3041291e71bdcc ndk
 mv "$work/ndk/android-ndk-r27" "$sdk/ndk/27.0.12077973"
+pull cmake-3.22.1-linux.zip fd0a48b4a758310df8c7aa51f59840ed48fe7ed8 cmake
+mv "$work/cmake" "$sdk/cmake/3.22.1"
+test -x "$sdk/cmake/3.22.1/bin/cmake"
 test -f "$sdk/platforms/android-35/android.jar"
 test -x "$sdk/build-tools/35.0.0/apksigner"
 test -x "$sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
