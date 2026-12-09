@@ -30,6 +30,16 @@ rm -f "$qa_dir/aligned.apk" "$apk.idsig"
 "$tools/aapt" dump badging "$apk" > "$out/ReadForge-AI-$version-apk.txt"
 grep -q "^package: name='com.readforge.app' versionCode='$number' versionName='$version'" "$out/ReadForge-AI-$version-apk.txt"
 grep -q "^sdkVersion:'26'" "$out/ReadForge-AI-$version-apk.txt"
+python3 - "$apk" "$abis" <<'PYAPK'
+import sys,zipfile
+expect={dict([("android-arm","armeabi-v7a"),("android-arm64","arm64-v8a"),("android-x64","x86_64")])[x] for x in sys.argv[2].split(",")}
+with zipfile.ZipFile(sys.argv[1]) as z:
+    names=set(z.namelist())
+    abi={p.split("/")[1] for p in names if p.startswith("lib/") and p.endswith(".so")}
+    assert abi == expect, (abi,expect)
+    assert all(f"lib/{a}/libflutter.so" in names and f"lib/{a}/libapp.so" in names for a in expect)
+print("Verified native engine/ABI pairing:", ", ".join(sorted(expect)))
+PYAPK
 if [ "${READFORGE_INCLUDE_BUNDLE:-0}" = "1" ]; then
   flutter build appbundle --release --no-pub --build-name "$version" --build-number "$number" \
     --dart-define="READFORGE_EDITION=$edition" --target-platform "$abis"
