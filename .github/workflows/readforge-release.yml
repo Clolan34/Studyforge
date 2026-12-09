@@ -19,7 +19,7 @@ jobs:
           java-version: '21'
       - name: Install the Android SDK and pinned Flutter
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973'
+          bash scripts/install-android-ci.sh
           git clone --depth 1 --branch 3.29.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = ea121f8859e4b13e47a8f845e4586164519588bc
           printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
